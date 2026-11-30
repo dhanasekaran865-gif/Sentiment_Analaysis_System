@@ -1,0 +1,15 @@
+__pycache__/
+.pytest_cache/
+*.py[cod]
+.venv/
+data/raw/*.csv
+data/raw/**/*.csv
+data/raw/edurabsa_test.arrow
+data/raw/edurabsa_train.arrow
+data/processed/
+data/predictions.sqlite3
+models/*.joblib
+models/evaluation.json
+models/airline_baseline_evaluation.json
+models/word_only_baseline_evaluation.json
+models/edurabsa_full_review_evaluation.json
