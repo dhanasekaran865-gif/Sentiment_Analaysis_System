@@ -1,12 +1,12 @@
 """Streamlit user interface for the local sentiment classifier."""
 import hashlib
+from datetime import datetime, timezone
 
 import pandas as pd
 import streamlit as st
 
 from backend.analytics import LABELS, summarize
 from backend.batch import analyze_frame
-from backend.database import add_prediction, clear_history, get_history
 from backend.predict import load_artifacts, predict_text
 
 
@@ -144,6 +144,21 @@ def load_sample(value):
     st.session_state["analyzer_input"] = value
 
 
+def get_session_history():
+    return st.session_state.setdefault("prediction_history", [])
+
+
+def add_session_prediction(input_text, sentiment, confidence):
+    history = get_session_history()
+    history.insert(0, {
+        "input_text": str(input_text),
+        "sentiment": str(sentiment),
+        "confidence": confidence,
+        "created_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M:%S UTC"),
+    })
+    del history[200:]
+
+
 def render_result(result):
     label = result["sentiment"].lower()
     color = label if label in {"positive", "negative", "neutral"} else "neutral"
@@ -180,7 +195,7 @@ st.sidebar.markdown(
 )
 page = st.sidebar.radio("Navigate", PAGES, index=1, label_visibility="collapsed")
 st.sidebar.markdown("---")
-st.sidebar.markdown('<div class="privacy-note">◉ &nbsp; Runs locally on this device</div>', unsafe_allow_html=True)
+st.sidebar.markdown('<div class="privacy-note">◉ &nbsp; No external AI API · session-only history</div>', unsafe_allow_html=True)
 
 
 if page == "Home / Overview":
@@ -199,7 +214,7 @@ if page == "Home / Overview":
     overview_cards = [
         ("Three sentiment classes", "Positive, neutral, and negative feedback."),
         ("Two ways to analyze", "Single reviews or a CSV batch."),
-        ("Local processing", "Predictions run here without an external AI service."),
+        ("Private by session", "History stays in your session; the app uses no external AI API."),
     ]
     for col, (title, description) in zip(overview_cols, overview_cards):
         with col:
@@ -217,7 +232,7 @@ if page == "Home / Overview":
         st.write("Choose a text column, review the predictions, and download the annotated file.")
     with cols[2], st.container(border=True):
         st.markdown("### ◷ &nbsp; See activity")
-        st.write("Review local prediction history and summaries of saved results.")
+        st.write("Review your session's predictions and summaries of batch results.")
 
 elif page == "Sentiment Analyzer":
     st.markdown(
@@ -266,7 +281,7 @@ elif page == "Sentiment Analyzer":
             try:
                 result = predict_text(feedback, model_bundle())
                 st.session_state["last_analysis"] = {"text": feedback, **result}
-                add_prediction(feedback, result["sentiment"], result["confidence"])
+                add_session_prediction(feedback, result["sentiment"], result["confidence"])
             except (FileNotFoundError, ValueError, OSError) as exc:
                 st.error(str(exc))
 
@@ -277,7 +292,11 @@ elif page == "Sentiment Analyzer":
 elif page == "Batch Analysis":
     page_heading("Batch analysis", "Classify a CSV of reviews in one pass and keep the enriched file for your workflow.")
     with st.container(border=True):
-        uploaded = st.file_uploader("Upload a CSV file", type=["csv"], help="Your file is processed locally.")
+        uploaded = st.file_uploader(
+            "Upload a CSV file",
+            type=["csv"],
+            help="The app server processes the file. Uploaded contents are not saved to shared history.",
+        )
         if uploaded:
             try:
                 frame = pd.read_csv(uploaded)
@@ -318,9 +337,9 @@ elif page == "Analytics":
     series = st.session_state.get("last_batch_predictions")
     source_label = "Most recent batch"
     if series is None:
-        history = get_history(limit=None)
+        history = get_session_history()
         series = pd.Series([row["sentiment"] for row in history], dtype="object")
-        source_label = "Saved single-text history"
+        source_label = "This browser session"
     summary = summarize(series)
     st.caption(f"Source · {source_label}")
     cols = st.columns(4)
@@ -335,16 +354,16 @@ elif page == "Analytics":
     st.caption("Analytics describe model predictions; they are not a measure of model accuracy.")
 
 elif page == "Prediction History":
-    page_heading("Prediction history", "Single-text predictions are saved locally on this device.")
-    history = get_history()
+    page_heading("Your session history", "Predictions are visible only in this browser session and clear when it ends.")
+    history = get_session_history()
     if history:
-        st.caption(f"{len(history):,} recent predictions")
+        st.caption(f"{len(history):,} recent predictions · maximum 200")
         st.dataframe(pd.DataFrame(history), use_container_width=True, hide_index=True)
-        with st.expander("Clear local history"):
-            st.warning("This removes the saved single-text prediction history from this device.")
-            if st.button("Clear history", type="secondary"):
-                clear_history()
-                st.success("Local prediction history cleared.")
+        with st.expander("Clear this session's history"):
+            st.warning("This removes the predictions kept in this browser session.")
+            if st.button("Clear session history", type="secondary"):
+                st.session_state["prediction_history"] = []
+                st.success("Session history cleared.")
                 st.rerun()
     else:
         with st.container(border=True):
@@ -352,7 +371,7 @@ elif page == "Prediction History":
             st.write("Predictions you make in the Sentiment Analyzer will appear here.")
 
 else:
-    page_heading("About the project", "A locally run sentiment classifier built for exploring customer feedback.")
+    page_heading("About the project", "A three-class sentiment classifier for exploring customer feedback.")
     about_cols = st.columns(3)
     about_cards = [
         ("Three classes", "Positive · Neutral · Negative"),
@@ -379,6 +398,7 @@ else:
             "new feedback matches the labeled training examples."
         )
     st.markdown(
-        '<div class="privacy-note">Local prediction history is stored in SQLite. The classifier does not call an external AI API.</div>',
+        '<div class="privacy-note">The app server processes submitted text. The classifier does not call an external AI API. '
+        'Prediction history stays in your active session and is not written to shared storage.</div>',
         unsafe_allow_html=True,
     )

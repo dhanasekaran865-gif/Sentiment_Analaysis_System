@@ -31,8 +31,8 @@ python -m pytest
 
 - Single-text sentiment analysis with the selected trained model and probability estimate.
 - CSV batch analysis with a selectable text column, prediction labels, optional confidence scores, preview, and downloadable output.
-- Analytics for actual batch predictions or saved single-text predictions.
-- SQLite prediction history, including input, label, timestamp, and model confidence, with a clear-history action.
+- Analytics for batch predictions or single-text predictions from the current browser session.
+- Per-browser-session prediction history with a clear-history action. It is not persisted to shared storage.
 - Input cleaning shared across training and inference. It normalizes casing and whitespace, removes HTML and URLs, and keeps common words and negation because short inputs may rely on them.
 - Training evaluation includes accuracy, macro precision, macro recall, macro F1, confusion matrix, and per-class scores. The report is generated at training time in `models/evaluation.json`.
 
@@ -52,8 +52,7 @@ backend/train.py           Dataset preparation, validation selection, test evalu
 backend/predict.py         Artifact loading and model-backed inference
 backend/evaluation.py      Held-out metric calculation
 backend/analytics.py       Prediction distribution summaries
-backend/database.py        SQLite prediction history
-tests/                     Focused preprocessing, inference, CSV, and database tests
+tests/                     Focused preprocessing, inference, and CSV tests
 ```
 
 ## Metrics and model selection
@@ -76,8 +75,11 @@ On these full-review texts, whole-review inference scored **69.07% accuracy** an
 - Short, unfamiliar text may contain no words from the training vocabulary. In that case the app asks for more descriptive context instead of returning a prior-only class guess.
 - Sarcasm, mixed opinions, slang, context-dependent meaning, and domain shift remain difficult. More data alone does not guarantee better accuracy; label quality, domain match, class coverage, and a clean test protocol matter.
 - Confidence is the model's estimated class probability, not the probability that an individual prediction is correct. Calibration can still be imperfect.
-- Confidence is the model's estimated probability, not the probability that an individual prediction is correct. The SVM is calibrated using internal cross-validation; calibration can still be imperfect.
-- Prediction history stores submitted text locally in SQLite. Do not submit sensitive personal information.
+- The app server processes submitted review text. Prediction history is kept only in the active browser session (up to 200 entries) and is not written to shared persistent storage. Avoid submitting sensitive personal information.
+
+## Deploy on Streamlit Community Cloud
+
+The repository can be deployed from [Streamlit Community Cloud](https://share.streamlit.io/): select this repository, branch `main`, and entrypoint `app.py`. In Advanced settings, choose Python 3.12. The requirements file pins the model's scikit-learn and NumPy versions for compatibility with the checked-in model artifact. Community Cloud runs the app on its server; review text is sent to that server for inference but is not written to shared persistent history. Session history clears when the browser session ends or the app restarts.
 
 ## License
 
